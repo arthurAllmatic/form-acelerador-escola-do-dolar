@@ -132,8 +132,9 @@ function montarPrompt(r, nicho, ajustes) {
 // 08/12/2026: desde 01/12 a geração passava dos 60 s da função e a Vercel matava no meio, sem gravar erro
 // (10 leads parados em "carregando a logo"). Agora a função tem 300 s, cada modelo tem prazo próprio e o
 // estouro vira erro gravado no lead (o painel mostra e o botão "Gerar logo" tenta de novo).
-const PRAZO_MS = { "gpt-image-1.5": 170000, "gpt-image-2": 110000 };
-async function gerarImagem(prompt, model = "gpt-image-1.5", erroAnterior) {
+// 08/12: o gpt-image-1.5 também saiu do ar ("does not exist") e o gpt-image-2 leva 80 a 120 s: vai direto nele, com 270 s.
+const PRAZO_MS = { "gpt-image-2": 270000 };
+async function gerarImagem(prompt, model = "gpt-image-2", erroAnterior) {
   const body = { model, prompt, n: 1, size: "1024x1024", output_format: "png", quality: "high" };
   if (model === "gpt-image-1.5") body.background = "transparent";
   let r, j;
@@ -142,18 +143,17 @@ async function gerarImagem(prompt, model = "gpt-image-1.5", erroAnterior) {
       method: "POST",
       headers: { Authorization: "Bearer " + process.env.OPENAI_API_KEY, "Content-Type": "application/json" },
       body: JSON.stringify(body),
-      signal: AbortSignal.timeout(PRAZO_MS[model] || 110000),
+      signal: AbortSignal.timeout(PRAZO_MS[model] || 270000),
     });
     j = await r.json();
   } catch (e) {
     const lento = e && (e.name === "TimeoutError" || e.name === "AbortError");
     r = { ok: false, status: 0 };
-    j = { error: { message: lento ? `demorou mais de ${Math.round((PRAZO_MS[model] || 110000) / 1000)} s` : String((e && e.message) || e) } };
+    j = { error: { message: lento ? `demorou mais de ${Math.round((PRAZO_MS[model] || 270000) / 1000)} s` : String((e && e.message) || e) } };
   }
   if (!r.ok) {
     const msg = (j.error && j.error.message) || ("OpenAI HTTP " + r.status);
-    if (model === "gpt-image-1.5") return gerarImagem(prompt, "gpt-image-2", msg);
-    throw new Error(`gpt-image-2: ${msg}` + (erroAnterior ? ` | gpt-image-1.5: ${erroAnterior}` : ""));
+        throw new Error(`gpt-image-2: ${msg}` + (erroAnterior ? ` | gpt-image-1.5: ${erroAnterior}` : ""));
   }
   const d = j.data && j.data[0];
   if (d && d.b64_json) return d.b64_json;
