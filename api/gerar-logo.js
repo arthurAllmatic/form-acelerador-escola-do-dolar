@@ -129,15 +129,27 @@ function montarPrompt(r, nicho, ajustes) {
 // 29/10/2026: a OpenAI tirou do ar o gpt-image-1 e o dall-e-3 ("The model ... does not exist").
 // Agora: gpt-image-1.5 com fundo transparente (testado); se falhar, gpt-image-2, que não aceita
 // transparente e sai com fundo normal. Os dois devolvem b64_json.
+// 08/12/2026: desde 01/12 a geração passava dos 60 s da função e a Vercel matava no meio, sem gravar erro
+// (10 leads parados em "carregando a logo"). Agora a função tem 300 s, cada modelo tem prazo próprio e o
+// estouro vira erro gravado no lead (o painel mostra e o botão "Gerar logo" tenta de novo).
+const PRAZO_MS = { "gpt-image-1.5": 170000, "gpt-image-2": 110000 };
 async function gerarImagem(prompt, model = "gpt-image-1.5", erroAnterior) {
   const body = { model, prompt, n: 1, size: "1024x1024", output_format: "png", quality: "high" };
   if (model === "gpt-image-1.5") body.background = "transparent";
-  const r = await fetch("https://api.openai.com/v1/images/generations", {
-    method: "POST",
-    headers: { Authorization: "Bearer " + process.env.OPENAI_API_KEY, "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
-  const j = await r.json();
+  let r, j;
+  try {
+    r = await fetch("https://api.openai.com/v1/images/generations", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + process.env.OPENAI_API_KEY, "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(PRAZO_MS[model] || 110000),
+    });
+    j = await r.json();
+  } catch (e) {
+    const lento = e && (e.name === "TimeoutError" || e.name === "AbortError");
+    r = { ok: false, status: 0 };
+    j = { error: { message: lento ? `demorou mais de ${Math.round((PRAZO_MS[model] || 110000) / 1000)} s` : String((e && e.message) || e) } };
+  }
   if (!r.ok) {
     const msg = (j.error && j.error.message) || ("OpenAI HTTP " + r.status);
     if (model === "gpt-image-1.5") return gerarImagem(prompt, "gpt-image-2", msg);
