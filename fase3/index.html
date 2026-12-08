@@ -216,6 +216,7 @@ async function lookupTudo(email){
 }
 function maisRecente(rows,form){ return rows.find(x=>x.formulario===form)||null; }
 function concluiu(rec){ return rec && rec.status==="concluido"; }
+const ORDEM_ETAPA={novo_lead:0,em_andamento:1,concluido:2};
 
 /* ===== Telas ===== */
 function renderGate(msg){
@@ -304,7 +305,10 @@ async function confirmarEmail(email,btn,box,upd){
   else if(ans.email) ans._id="entrega-"+ans.email.toLowerCase().replace(/[^a-z0-9]+/g,"-");
 
   checking=false;
-  reportar("novo_lead",0,{logo_baixada:false});
+  // Reabrir a página não pode rebaixar quem já baixou a logo ou resgatou a loja
+  // (antes voltava pra novo_lead e o painel mostrava a Fase 3 como incompleta).
+  perfil.etapa=ORDEM_ETAPA[ent&&ent.status]||0;
+  if(perfil.etapa===0) reportar("novo_lead",0,{logo_baixada:false});
   renderEntrega();
 }
 
@@ -321,7 +325,7 @@ async function baixarLogo(btn){
     setTimeout(()=>URL.revokeObjectURL(u),4000);
   }catch(e){ window.open(perfil.logo_url,"_blank"); }
   btn.innerHTML="✓ Logo baixada";
-  reportar("em_andamento",1,{logo_baixada:true});
+  if(perfil.etapa<1){ perfil.etapa=1; reportar("em_andamento",1,{logo_baixada:true}); }
   document.getElementById("reveal").classList.add("on");
   setTimeout(()=>{document.getElementById("reveal").scrollIntoView({behavior:"smooth",block:"start"});},120);
 }
@@ -373,7 +377,9 @@ function renderEntrega(){
   const dl=document.getElementById("dl");
   if(dl) dl.onclick=()=>baixarLogo(dl);
   const rg=document.getElementById("resgatar");
-  if(rg) rg.onclick=()=>{ reportar("concluido",2,{logo_baixada:true,resgatou:true}); };
+  if(rg) rg.onclick=()=>{ perfil.etapa=2; reportar("concluido",2,{logo_baixada:true,resgatou:true}); };
+  // Quem já baixou a logo antes vê o resgate direto
+  if(perfil.etapa>=1){ const rv=document.getElementById("reveal"); if(rv) rv.classList.add("on"); }
 }
 
 (async function init(){
